@@ -1,0 +1,70 @@
+"""
+Smart Automated Parking & Occupancy Counter System (ECE001 Digital Logic Model)
+Simulates:
+- Directional entry/exit count updates (0..MAX_SPOTS)
+- Master reset behavior
+- Full / Empty combinational status flags
+- Common-anode active-low 7-segment display encoding (0-9)
+"""
+
+from dataclasses import dataclass
+
+MAX_SPOTS = 9
+
+# Active-low segment map (a, b, c, d, e, f, g): 0 = ON, 1 = OFF
+SEVEN_SEG_ACTIVE_LOW = {
+    0: (0, 0, 0, 0, 0, 0, 1),
+    1: (1, 0, 0, 1, 1, 1, 1),
+    2: (0, 0, 1, 0, 0, 1, 0),
+    3: (0, 0, 0, 0, 1, 1, 0),
+    4: (1, 0, 0, 1, 1, 0, 0),
+    5: (0, 1, 0, 0, 1, 0, 0),
+    6: (0, 1, 0, 0, 0, 0, 0),
+    7: (0, 0, 0, 1, 1, 1, 1),
+    8: (0, 0, 0, 0, 0, 0, 0),
+    9: (0, 0, 0, 0, 1, 0, 0),
+}
+
+
+@dataclass
+class ParkingCounterSystem:
+    max_spots: int = MAX_SPOTS
+    count: int = 0
+
+    def reset(self) -> None:
+        self.count = 0
+
+    def step(self, cp_up: int, cp_down: int, master_reset: int = 0) -> dict:
+        if master_reset == 1:
+            self.count = 0
+        elif cp_up == 1 and cp_down == 0 and self.count < self.max_spots:
+            self.count += 1
+        elif cp_down == 1 and cp_up == 0 and self.count > 0:
+            self.count -= 1
+
+        is_empty = 1 if self.count == 0 else 0
+        is_full = 1 if self.count >= self.max_spots else 0
+        segs = SEVEN_SEG_ACTIVE_LOW.get(self.count, (1, 1, 1, 1, 1, 1, 1))
+
+        return {
+            "count": self.count,
+            "bcd": f"{self.count:04b}",
+            "empty_led": is_empty,
+            "full_led": is_full,
+            "segments_active_low_abcdefg": "".join(str(b) for b in segs),
+        }
+
+
+if __name__ == "__main__":
+    sim = ParkingCounterSystem(max_spots=9)
+    events = [
+        ("Init", 0, 0, 0),
+        ("Car 1 In", 1, 0, 0),
+        ("Car 2 In", 1, 0, 0),
+        ("Car 3 In", 1, 0, 0),
+        ("Car 1 Out", 0, 1, 0),
+        ("Reset", 0, 0, 1),
+        ("Car Out at 0 (Blocked)", 0, 1, 0),
+    ]
+    for label, up, down, rst in events:
+        print(f"{label:24s} -> {sim.step(up, down, rst)}")
